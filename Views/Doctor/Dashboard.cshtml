@@ -1,0 +1,76 @@
+@model IEnumerable<MediQueue.Models.Appointment>
+@{
+    ViewData["Title"] = "لوحة الطبيب";
+}
+
+<div class="fade-in">
+    <div class="grid grid-cols-4 mb-4">
+        <div class="card" style="text-align: center; border-bottom: 4px solid var(--primary)">
+            <h3 class="text-secondary">إجمالي اليوم</h3>
+            <p style="font-size: 2.5rem; font-weight: 900; color: var(--primary); margin:0">@ViewData["TotalToday"]</p>
+        </div>
+        <div class="card" style="text-align: center; border-bottom: 4px solid var(--accent)">
+            <h3 class="text-secondary">قيد الانتظار</h3>
+            <p style="font-size: 2.5rem; font-weight: 900; color: var(--accent); margin:0">@ViewData["Upcoming"]</p>
+        </div>
+        <div class="card" style="text-align: center; border-bottom: 4px solid var(--secondary)">
+            <h3 class="text-secondary">مكتمل</h3>
+            <p style="font-size: 2.5rem; font-weight: 900; color: var(--secondary); margin:0">@ViewData["Completed"]</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem">
+            <h2 class="section-title" style="margin:0">مواعيد اليوم</h2>
+            <a href="@Url.Action("Queue")" class="btn btn-primary btn-sm">إدارة الطابور النشط</a>
+        </div>
+        
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>الوقت</th>
+                        <th>المريض</th>
+                        <th>الجوال</th>
+                        <th>السبب</th>
+                        <th>الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center text-muted" style="padding: 2rem">لا توجد مواعيد مبرمجة لليوم</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var apt in Model)
+                        {
+                            <tr>
+                                <td style="font-weight: 800">@apt.AppointmentTime.ToString(@"hh\:mm")</td>
+                                <td style="font-weight: 700">@apt.PatientName</td>
+                                <td>@apt.PatientPhone</td>
+                                <td style="color:var(--text-muted)">@(string.IsNullOrEmpty(apt.Reason) ? "-" : apt.Reason)</td>
+                                <td>
+                                    @if (apt.Status == MediQueue.Models.AppointmentStatus.Completed)
+                                    {
+                                        <span class="status-badge status-completed">مكتمل</span>
+                                    }
+                                    else if (apt.Status == MediQueue.Models.AppointmentStatus.Cancelled)
+                                    {
+                                        <span class="status-badge status-cancelled">ملغي</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge status-booked">محجوز</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

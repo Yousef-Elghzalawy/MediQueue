@@ -1,0 +1,76 @@
+@model IEnumerable<MediQueue.Models.Queue>
+@{
+    ViewData["Title"] = "إدارة الطابور";
+}
+
+<div class="fade-in">
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:1.5rem">
+        <div>
+            <h1 class="page-hero-title" style="margin-bottom:0.5rem">الطابور النشط</h1>
+            <p class="text-secondary">إدارة دخول المرضى وتحديث الطابور للعيادة.</p>
+        </div>
+        @if (Model.Any())
+        {
+            <form asp-action="CallNext" method="post">
+                <button type="submit" class="btn btn-secondary btn-lg" style="box-shadow: 0 0 15px color-mix(in srgb, var(--secondary) 40%, transparent)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    دخول المريض التالي
+                </button>
+            </form>
+        }
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="card text-center" style="padding: 4rem 2rem;">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--text-muted); margin-bottom:1rem"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <h3 style="color:var(--text-secondary); margin-bottom: 0.5rem">الطابور فارغ حالياً</h3>
+            <p style="color:var(--text-muted)">لا يوجد مرضى في الانتظار في الوقت الحالي.</p>
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-4">
+            <!-- Current Patient Highlight -->
+            <div class="card" style="grid-column: 1 / -1; border-color: var(--secondary); background: color-mix(in srgb, var(--secondary) 4%, var(--surface))">
+                <div style="display:flex; justify-content:space-between; align-items:center">
+                    <div>
+                        <div class="status-badge status-yourturn" style="margin-bottom: 0.5rem">بالداخل الآن</div>
+                        <h2 style="margin:0; font-size: 1.5rem">@Model.First().Appointment.PatientName</h2>
+                        <div class="text-secondary mt-2">موعد: @Model.First().Appointment.AppointmentTime.ToString(@"hh\:mm") | سبب الزيارة: @(Model.First().Appointment.Reason ?? "غير محدد")</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Waiting Patients List -->
+            <div class="card" style="grid-column: 1 / -1">
+                <h3 class="section-title" style="margin-top:0">قائمة الانتظار</h3>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>الدور</th>
+                                <th>اسم المريض</th>
+                                <th>وقت الموعد</th>
+                                <th>الوقت المتوقع</th>
+                                <th>حالة الانتظار</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var q in Model.Skip(1))
+                            {
+                                <tr>
+                                    <td><span style="font-size: 1.25rem; font-weight: 900; color: var(--primary)">#@q.Position</span></td>
+                                    <td style="font-weight: 700">@q.Appointment.PatientName</td>
+                                    <td>@q.Appointment.AppointmentTime.ToString(@"hh\:mm")</td>
+                                    <td>@q.EstimatedTime.ToString("hh:mm tt")</td>
+                                    <td><span class="status-badge status-waiting">منتظر</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

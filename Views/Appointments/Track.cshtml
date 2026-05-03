@@ -1,0 +1,220 @@
+@model MediQueue.Models.Appointment
+@{
+    ViewData["Title"] = "تتبع الطابور";
+}
+
+<style>
+    .track-container {
+        max-width: 600px;
+        margin: 0 auto;
+        text-align: center;
+    }
+    .status-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 3rem 2rem;
+        box-shadow: var(--shadow-lg);
+        margin-block-end: 1.5rem;
+        position: relative;
+        overflow: hidden;
+    }
+    .status-icon {
+        width: 90px;
+        height: 90px;
+        background: color-mix(in srgb, var(--primary) 12%, transparent);
+        color: var(--primary);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 1.5rem;
+    }
+    .status-icon svg { width: 44px; height: 44px; }
+    
+    .status-icon.phase-turn {
+        background: color-mix(in srgb, var(--secondary) 15%, transparent);
+        color: var(--secondary);
+        animation: pulse 2s infinite;
+    }
+    .status-icon.phase-completed {
+        background: color-mix(in srgb, var(--text-muted) 15%, transparent);
+        color: var(--text-secondary);
+    }
+    
+    @@keyframes pulse {
+        0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--secondary) 40%, transparent); }
+        70% { box-shadow: 0 0 0 20px transparent; }
+        100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    .track-title {
+        font-size: 1.85rem;
+        font-weight: 900;
+        margin-block-end: 0.5rem;
+    }
+    .track-sub {
+        color: var(--text-secondary);
+        font-size: 1.1rem;
+        margin-block-end: 2rem;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+        margin-block-end: 2rem;
+    }
+    .stat-box {
+        background: var(--background);
+        padding: 1.25rem;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+    }
+    .stat-val {
+        font-size: 2.25rem;
+        font-weight: 900;
+        color: var(--primary);
+        line-height: 1;
+        margin-block-end: 0.5rem;
+    }
+    .stat-label {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--text-secondary);
+    }
+
+    /* For your turn */
+    .turn-alert {
+        display: none;
+        background: color-mix(in srgb, var(--secondary) 12%, transparent);
+        color: #065f46;
+        padding: 1rem;
+        border-radius: var(--radius);
+        border: 1px solid color-mix(in srgb, var(--secondary) 30%, transparent);
+        font-weight: 800;
+        font-size: 1.1rem;
+        margin-block-end: 2rem;
+        animation: fadeIn 0.5s ease;
+    }
+</style>
+
+<div class="container fade-in">
+    <div class="track-container">
+        
+        <div class="status-card" id="statusCard">
+            <div class="status-icon" id="statusIcon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            
+            <h1 class="track-title" id="trackTitle">جاري انتظار دورك</h1>
+            <p class="track-sub" id="trackSub">يرجى البقاء بالقرب من العيادة. سيتم تنبيهك عند اقتراب دورك.</p>
+            
+            <div class="turn-alert" id="turnAlert">
+                دورك الآن! تفضل بالدخول للعيادة.
+            </div>
+
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-box">
+                    <div class="stat-val" id="peopleAhead">--</div>
+                    <div class="stat-label">أشخاص أمامك</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="estimatedTime" style="font-size:1.75rem; padding-top:0.5rem">--:--</div>
+                    <div class="stat-label">الوقت المتوقع</div>
+                </div>
+            </div>
+
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:1rem; justify-content:center">
+            <a href="@Url.Action("MyAppointments")" class="btn btn-outline">العودة لمواعيدي</a>
+            
+            <form asp-action="Cancel" method="post" id="cancelForm">
+                <input type="hidden" name="id" value="@Model.AppointmentID" />
+                <button type="submit" class="btn btn-danger-outline" onclick="return confirm('هل أنت متأكد من إلغاء الموعد؟')">إلغاء الموعد</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const appointmentId = @Model.AppointmentID;
+        let initialPeopleAhead = -1;
+
+        async function fetchQueueStatus() {
+            try {
+                const res = await fetch(`/Appointments/GetQueueStatus/${appointmentId}`);
+                if (!res.ok) {
+                    if (res.status === 404) {
+                        // Queue might be deleted (completed or cancelled)
+                        showCompleted();
+                    }
+                    return;
+                }
+                const data = await res.json();
+                
+                if (!data.isActive) {
+                    showCompleted();
+                    return;
+                }
+
+                updateUI(data.peopleAhead, data.estimatedTime);
+            } catch (err) {
+                console.error("Error fetching queue status:", err);
+            }
+        }
+
+        function updateUI(peopleAhead, estTime) {
+            document.getElementById('estimatedTime').textContent = estTime;
+
+            if (initialPeopleAhead === -1 && peopleAhead > 0) {
+                initialPeopleAhead = peopleAhead;
+            }
+
+            if (peopleAhead > 0) {
+                document.getElementById('peopleAhead').textContent = peopleAhead;
+                
+                let percent = 0;
+                if (initialPeopleAhead > 0) {
+                    percent = ((initialPeopleAhead - peopleAhead) / initialPeopleAhead) * 100;
+                }
+                document.getElementById('progressBar').style.width = percent + '%';
+            } 
+            else {
+                // Your turn
+                document.getElementById('peopleAhead').textContent = '0';
+                document.getElementById('progressBar').style.width = '100%';
+                
+                document.getElementById('statusIcon').className = 'status-icon phase-turn';
+                document.getElementById('statusIcon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+                
+                document.getElementById('trackTitle').textContent = 'حان دورك!';
+                document.getElementById('trackSub').style.display = 'none';
+                document.getElementById('turnAlert').style.display = 'block';
+                document.getElementById('statsGrid').style.opacity = '0.5';
+                document.getElementById('cancelForm').style.display = 'none';
+            }
+        }
+
+        function showCompleted() {
+            document.getElementById('statusIcon').className = 'status-icon phase-completed';
+            document.getElementById('statusIcon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M9 12l2 2 4-4"/></svg>';
+            
+            document.getElementById('trackTitle').textContent = 'اكتمل الموعد';
+            document.getElementById('trackSub').textContent = 'نتمنى لك دوام الصحة والعافية.';
+            document.getElementById('turnAlert').style.display = 'none';
+            document.getElementById('statsGrid').style.display = 'none';
+            document.getElementById('progressContainer').style.display = 'none';
+            document.getElementById('cancelForm').style.display = 'none';
+        }
+
+        // Fetch immediately then every 10 seconds
+        fetchQueueStatus();
+        setInterval(fetchQueueStatus, 10000);
+    </script>
+}
